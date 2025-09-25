@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Diagramas de Venn (A, B, C)
+    Realizado por DAGP
+</title>
+<style>
+  :root { --w: 460px; --h: 340px; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; line-height: 1.35; }
+  h1 { font-size: 1.2rem; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 22px; }
+  .card { border: 1px solid #ddd; border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .title { font-weight: 700; margin-bottom: 6px; }
+  .subtitle { color: #444; font-size: .95rem; margin-bottom: 10px; }
+  canvas { width: var(--w); height: var(--h); display:block; margin:auto; background: #fff; border-radius: 10px; }
+  .legend { font-size: .9rem; color: #333; text-align: center; margin-top: 6px; }
+  @media (min-width: 960px) {
+    .grid { grid-template-columns: 1fr 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+  <h1>Diagramas de Venn</h1>
+  <p>Incluyo tres diagramas independientes para distinguir mejor: (1) Referencia, (2) <b>(A ∩ B ∩ C)<sup>c</sup></b>, (3) <b>(A Δ B) ∩ C</b>. En cada uno, la región coloreada es el <b>resultado</b> de la operación.</p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="title">1) Referencia de A, B, C</div>
+      <div class="subtitle">Tres conjuntos con transparencias distintas para identificar zonas.</div>
+      <canvas id="cv-ref" width="920" height="680"></canvas>
+      <div class="legend">A (azul), B (verde), C (naranja). Zonas más oscuras = intersecciones.</div>
+    </div>
+
+    <div class="card">
+      <div class="title">2) (A ∩ B ∩ C)<sup>c</sup></div>
+      <div class="subtitle">Todo excepto la intersección triple.</div>
+      <canvas id="cv-comp" width="920" height="680"></canvas>
+      <div class="legend">La zona coloreada es el complemento de la región central común.</div>
+    </div>
+
+    <div class="card">
+      <div class="title">3) (A Δ B) ∩ C</div>
+      <div class="subtitle">Dentro de C, las partes que pertenecen a exactamente uno de A o B.</div>
+      <canvas id="cv-symc" width="920" height="680"></canvas>
+      <div class="legend">Se sombrean las dos “lunas” de C, excluyendo la parte central triple.</div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const cfg = {
+    W: 920, H: 680,
+    r: 200,
+    A: {x: 300, y: 340},
+    B: {x: 620, y: 340},
+    C: {x: 460, y: 180},
+  };
+
+  function circlePath(ctx, cx, cy, r) {
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.closePath();
+  }
+  function drawOutlines(ctx) {
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#000";
+    circlePath(ctx, cfg.A.x, cfg.A.y, cfg.r); ctx.stroke();
+    circlePath(ctx, cfg.B.x, cfg.B.y, cfg.r); ctx.stroke();
+    circlePath(ctx, cfg.C.x, cfg.C.y, cfg.r); ctx.stroke();
+    ctx.font = "22px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillStyle = "#111";
+    ctx.fillText("A", cfg.A.x- cfg.r*0.65, cfg.A.y - cfg.r - 10);
+    ctx.fillText("B", cfg.B.x+ cfg.r*0.55, cfg.B.y - cfg.r - 10);
+    ctx.fillText("C", cfg.C.x- 8, cfg.C.y - cfg.r - 10);
+  }
+
+  function makeOffscreen() {
+    const c = document.createElement('canvas');
+    c.width = cfg.W; c.height = cfg.H;
+    return c;
+  }
+
+  // 1) Referencia: rellenos semitransparentes
+  (function(){
+    const cv = document.getElementById('cv-ref'), ctx = cv.getContext('2d');
+    ctx.clearRect(0,0,cfg.W,cfg.H);
+
+    // Colores de referencia con alpha
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = "#3b82f6"; circlePath(ctx, cfg.A.x, cfg.A.y, cfg.r); ctx.fill(); // A azul
+    ctx.fillStyle = "#22c55e"; circlePath(ctx, cfg.B.x, cfg.B.y, cfg.r); ctx.fill(); // B verde
+    ctx.fillStyle = "#f59e0b"; circlePath(ctx, cfg.C.x, cfg.C.y, cfg.r); ctx.fill(); // C naranja
+    ctx.globalAlpha = 1;
+
+    drawOutlines(ctx);
+  })();
+
+  // 2) (A ∩ B ∩ C)^c
+  (function(){
+    const cv = document.getElementById('cv-comp'), ctx = cv.getContext('2d');
+    ctx.clearRect(0,0,cfg.W,cfg.H);
+
+    // Capa coloreada completa (resultado por defecto)
+    ctx.fillStyle = "rgba(99,102,241,0.22)"; // violeta claro
+    ctx.fillRect(0,0,cfg.W,cfg.H);
+
+    // Construimos la intersección triple en un lienzo máscara
+    const m = makeOffscreen(), mc = m.getContext('2d');
+    mc.fillStyle = "#000"; // opaco
+    circlePath(mc, cfg.A.x, cfg.A.y, cfg.r); mc.fill();
+    mc.globalCompositeOperation = "source-in";
+    circlePath(mc, cfg.B.x, cfg.B.y, cfg.r); mc.fill();
+    mc.globalCompositeOperation = "source-in";
+    circlePath(mc, cfg.C.x, cfg.C.y, cfg.r); mc.fill();
+    mc.globalCompositeOperation = "source-over";
+
+    // Recortamos la triple intersección (la quitamos del color)
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.drawImage(m, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+
+    drawOutlines(ctx);
+  })();
+
+  // 3) (A Δ B) ∩ C
+  (function(){
+    const cv = document.getElementById('cv-symc'), ctx = cv.getContext('2d');
+    ctx.clearRect(0,0,cfg.W,cfg.H);
+
+    // Creamos máscara XOR de A y B
+    const m1 = makeOffscreen(), c1 = m1.getContext('2d');
+    c1.fillStyle = "#000";
+    circlePath(c1, cfg.A.x, cfg.A.y, cfg.r); c1.fill();
+    c1.globalCompositeOperation = "xor";
+    circlePath(c1, cfg.B.x, cfg.B.y, cfg.r); c1.fill();
+    c1.globalCompositeOperation = "source-over";
+
+    // Intersección con C: (A xor B) ∩ C
+    const m2 = makeOffscreen(), c2 = m2.getContext('2d');
+    c2.drawImage(m1, 0, 0);
+    c2.globalCompositeOperation = "destination-in";
+    c2.fillStyle = "#000";
+    circlePath(c2, cfg.C.x, cfg.C.y, cfg.r); c2.fill();
+    c2.globalCompositeOperation = "source-over";
+
+    // Pintamos resultado con color y lo recortamos con la máscara m2
+    ctx.fillStyle = "rgba(16,185,129,0.35)"; // verde agua semitransparente
+    ctx.fillRect(0,0,cfg.W,cfg.H);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(m2, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+
+    drawOutlines(ctx);
+  })();
+})();
+</script>
+</body>
+ <footer>
+    <p>&copy; Realizado por DAGP 2025-09-24 / 11:00 pm.</p>
+    <nav>
+      <a href="/sobre-nosotros">Sobre Nosotros</a> |
+      <a href="/contacto">Contacto</a>
+    </nav>
+  </footer>
+</html>
